@@ -221,9 +221,11 @@ body.locked>:not(#lock){filter:blur(12px);pointer-events:none;user-select:none}
       </div>
       <div class="card p-5 space-y-3">
         <h2 class="font-bold border-b pb-3">Messaggio WhatsApp</h2>
-        <p class="text-xs text-slate-500">Testo del sollecito agli scaduti. Puoi usare {nome}, {tipo} e {data}.</p>
+        <p class="text-xs text-slate-500">Sollecito per abbonamenti già scaduti. Usa {nome}, {tipo}, {data}, {pagato}, {daPagare}, {totale}.</p>
         <textarea id="wa-tpl" rows="4" onchange="S.waTpl=this.value;save()" class="inp"></textarea>
-        <div><button onclick="resetWa()" class="text-xs font-semibold text-slate-500 hover:text-phx-dark underline">Ripristina testo originale</button></div>
+        <p class="text-xs text-slate-500 mt-2">Messaggio per abbonamenti attivi o in scadenza. Stessi segnaposto.</p>
+        <textarea id="wa-tpl-attivo" rows="4" onchange="S.waTplAttivo=this.value;save()" class="inp"></textarea>
+        <div><button onclick="resetWa()" class="text-xs font-semibold text-slate-500 hover:text-phx-dark underline">Ripristina testi originali</button></div>
       </div>
       <div class="card p-5 space-y-2">
         <h2 class="font-bold border-b pb-3">Backup automatici</h2>
@@ -277,7 +279,7 @@ body.locked>:not(#lock){filter:blur(12px);pointer-events:none;user-select:none}
 const KEY='gymfit_v2';
 const TIPI0=[['Personal Trainer',130,1,1],['Personal Trainer 2 Giorni',130,1,1],['Personal Trainer 3 Giorni',150,1,1],['Ginnastica Dolce',200,1,1],['Annuale',320,12,0],['Semestrale',230,6,0],['Trimestrale',120,3,0],['Trimestrale X2',110,3,0],['Trimestrale X3',100,3,0],['Mensile',45,1,0],['Mensile X2',40,1,0],['Mensile X3',35,1,0],['Singolo Ingresso',6,0,0],['Tessera 12 ingressi',50,0,0],['Tessera 12 ingressi X2',45,0,0],['Tessera 12 ingressi X3',40,0,0],['Custom',0,1,0]];
 const MESI=['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
-const VER='2.8.6';
+const VER='2.9.0';
 let S=load(), view='registro', q='', sort={k:'cognome',dir:1}, csort={k:'data',dir:1}, asort={k:'cognome',dir:1}, tickItems=[], homeHits=[], anaSel=null, regSel=null, contSel=null, contOpen=new Set();
 
 function load(){
@@ -547,7 +549,7 @@ function renderCont(){
 }
 
 function renderTipi(){
-  $('blocco-def').value=S.blocco||120;$('wa-tpl').value=S.waTpl||WA0;renderBak();
+  $('blocco-def').value=S.blocco||120;$('wa-tpl').value=S.waTpl||WA0;$('wa-tpl-attivo').value=S.waTplAttivo||WA1;renderBak();
   $('tb-tipi').innerHTML=[...S.tipi].filter(t=>t.nome!=='Personal Trainer').sort((a,b)=>b.prezzo-a.prezzo).map(t=>`<tr>
     <td class="td font-semibold !whitespace-normal">${esc(t.nome)}</td><td class="td text-right">${eur(t.prezzo)}${t.mensile?' / mese':''}</td>
     <td class="td text-center">${t.mesi}</td>
@@ -858,7 +860,8 @@ const ACT={
     let tel=String(u.telefono||'').replace(/[^\d]/g,'').replace(/^00/,'');
     if(tel.startsWith('3')&&tel.length===10)tel='39'+tel;
     if(!tel)return alert('Numero di telefono mancante: aggiungilo in Anagrafiche con la matita.');
-    window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(waText(r,u)),'_blank');
+    const scaduto=days(r.fine)<0;
+    window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(waText(r,u,scaduto)),'_blank');
   },
   delReg(id){
     if(!confirm('Eliminare questo abbonamento dal Registro?\nIl cliente resta in Anagrafica, i suoi pagamenti restano nel Libro contabile e lo storico viene conservato.'))return;
@@ -1106,9 +1109,14 @@ function doImportCSV(){
 }
 
 /* ============ MESSAGGIO WHATSAPP ============ */
-const WA0='Ciao {nome}, ti ricordo che il tuo abbonamento {tipo} è scaduto il {data}. Per rinnovarlo passa in palestra o rispondi a questo messaggio. Grazie! PHOENIX FITNESS';
-const waText=(r,u)=>(S.waTpl||WA0).replace(/\{nome\}/g,u.nome||r.nome).replace(/\{tipo\}/g,r.tipo).replace(/\{data\}/g,fmt(r.fine));
-function resetWa(){$('wa-tpl').value=WA0;delete S.waTpl;save()}
+const WA0='Ciao {nome}, il tuo abbonamento {tipo} è scaduto il {data}. Pagato {pagato}, resta da pagare {daPagare}. Per rinnovarlo passa in palestra o rispondi a questo messaggio. Grazie! PHOENIX FITNESS';
+const WA1='Ciao {nome}, ti ricordo che il tuo abbonamento {tipo} scade il {data}. Pagato {pagato}, resta da pagare {daPagare}. PHOENIX FITNESS';
+const waText=(r,u,scaduto)=>{
+  const tpl=scaduto?(S.waTpl||WA0):(S.waTplAttivo||WA1);
+  const pag=+r.pagato||0,daP=+r.daPagare||0,tot=+r.totale||0;
+  return tpl.replace(/\{nome\}/g,u.nome||r.nome).replace(/\{tipo\}/g,r.tipo).replace(/\{data\}/g,fmt(r.fine)).replace(/\{pagato\}/g,eur(pag)).replace(/\{daPagare\}/g,eur(daP)).replace(/\{totale\}/g,eur(tot));
+};
+function resetWa(){$('wa-tpl').value=WA0;$('wa-tpl-attivo').value=WA1;delete S.waTpl;delete S.waTplAttivo;save()}
 
 /* ============ BACKUP JSON ============ */
 function exportBackupJSON(){
