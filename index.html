@@ -279,7 +279,7 @@ body.locked>:not(#lock){filter:blur(12px);pointer-events:none;user-select:none}
 const KEY='gymfit_v2';
 const TIPI0=[['Personal Trainer',130,1,1],['Personal Trainer 2 Giorni',130,1,1],['Personal Trainer 3 Giorni',150,1,1],['Ginnastica Dolce',200,1,1],['Annuale',320,12,0],['Semestrale',230,6,0],['Trimestrale',120,3,0],['Trimestrale X2',110,3,0],['Trimestrale X3',100,3,0],['Mensile',45,1,0],['Mensile X2',40,1,0],['Mensile X3',35,1,0],['Singolo Ingresso',6,0,0],['Tessera 12 ingressi',50,0,0],['Tessera 12 ingressi X2',45,0,0],['Tessera 12 ingressi X3',40,0,0],['Custom',0,1,0]];
 const MESI=['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
-const VER='2.9.0';
+const VER='2.9.1';
 let S=load(), view='registro', q='', sort={k:'cognome',dir:1}, csort={k:'data',dir:1}, asort={k:'cognome',dir:1}, tickItems=[], homeHits=[], anaSel=null, regSel=null, contSel=null, contOpen=new Set();
 
 function load(){
@@ -860,8 +860,12 @@ const ACT={
     let tel=String(u.telefono||'').replace(/[^\d]/g,'').replace(/^00/,'');
     if(tel.startsWith('3')&&tel.length===10)tel='39'+tel;
     if(!tel)return alert('Numero di telefono mancante: aggiungilo in Anagrafiche con la matita.');
-    const scaduto=days(r.fine)<0;
-    window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(waText(r,u,scaduto)),'_blank');
+    const acconti = r.acconti||[];
+    const pagato = acconti.reduce((s,p)=>s+(+p.importo||0),0);
+    const totale = (+r.base||0) + (+r.sconto||0) + (+r.iscrizione||0);
+    const daPagare = Math.max(0, totale - pagato);
+    const scaduto = days(r.fine)<0;
+    window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(waText(r,u,scaduto,pagato,daPagare,totale)),'_blank');
   },
   delReg(id){
     if(!confirm('Eliminare questo abbonamento dal Registro?\nIl cliente resta in Anagrafica, i suoi pagamenti restano nel Libro contabile e lo storico viene conservato.'))return;
@@ -1111,10 +1115,9 @@ function doImportCSV(){
 /* ============ MESSAGGIO WHATSAPP ============ */
 const WA0='Ciao {nome}, il tuo abbonamento {tipo} è scaduto il {data}. Pagato {pagato}, resta da pagare {daPagare}. Per rinnovarlo passa in palestra o rispondi a questo messaggio. Grazie! PHOENIX FITNESS';
 const WA1='Ciao {nome}, ti ricordo che il tuo abbonamento {tipo} scade il {data}. Pagato {pagato}, resta da pagare {daPagare}. PHOENIX FITNESS';
-const waText=(r,u,scaduto)=>{
+const waText=(r,u,scaduto,pagato,daPagare,totale)=>{
   const tpl=scaduto?(S.waTpl||WA0):(S.waTplAttivo||WA1);
-  const pag=+r.pagato||0,daP=+r.daPagare||0,tot=+r.totale||0;
-  return tpl.replace(/\{nome\}/g,u.nome||r.nome).replace(/\{tipo\}/g,r.tipo).replace(/\{data\}/g,fmt(r.fine)).replace(/\{pagato\}/g,eur(pag)).replace(/\{daPagare\}/g,eur(daP)).replace(/\{totale\}/g,eur(tot));
+  return tpl.replace(/\{nome\}/g,u.nome||r.nome).replace(/\{tipo\}/g,r.tipo).replace(/\{data\}/g,fmt(r.fine)).replace(/\{pagato\}/g,eur(pagato)).replace(/\{daPagare\}/g,eur(daPagare)).replace(/\{totale\}/g,eur(totale));
 };
 function resetWa(){$('wa-tpl').value=WA0;$('wa-tpl-attivo').value=WA1;delete S.waTpl;delete S.waTplAttivo;save()}
 
